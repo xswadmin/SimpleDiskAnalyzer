@@ -1,0 +1,235 @@
+<UserControl x:Class="SimpleDiskAnalyzer.App.Views.HomeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="Transparent">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24,20">
+        <StackPanel MaxWidth="1180" HorizontalAlignment="Stretch">
+            <!-- Hero Header -->
+            <Border Style="{DynamicResource M3Card}"
+                    Background="{DynamicResource M3PrimaryContainer}"
+                    BorderThickness="0"
+                    Padding="24,20"
+                    Margin="0,0,0,14">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="Select a Drive, Folder, or Snapshot to Analyze"
+                                   FontSize="22"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource M3OnPrimaryContainer}" />
+                        <TextBlock Text="Inspect space occupation with a SpaceSniffer-style nested treemap, size-ordered listings, file-type breakdowns, and snapshot comparisons."
+                                   FontSize="13"
+                                   Margin="0,6,0,0"
+                                   TextWrapping="Wrap"
+                                   Foreground="{DynamicResource M3OnPrimaryContainer}"
+                                   Opacity="0.88" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                        <Button Style="{DynamicResource M3FilledButton}"
+                                Command="{Binding BrowseFolderCommand}"
+                                Margin="0,0,10,0">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{StaticResource IconFolder}" Fill="{DynamicResource M3OnPrimary}" Width="16" Height="16" Stretch="Uniform" Margin="0,0,8,0" />
+                                <TextBlock Text="Browse Folder..." Foreground="{DynamicResource M3OnPrimary}" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{DynamicResource M3TonalButton}"
+                                Command="{Binding OpenSnapshotCommand}">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{StaticResource IconOpen}" Fill="{DynamicResource M3OnSecondaryContainer}" Width="16" Height="16" Stretch="Uniform" Margin="0,0,8,0" />
+                                <TextBlock Text="Open Snapshot..." Foreground="{DynamicResource M3OnSecondaryContainer}" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Elevation Banner for NTFS MFT Reading -->
+            <Border Style="{DynamicResource M3Card}"
+                    Background="{DynamicResource M3SecondaryContainer}"
+                    BorderThickness="0"
+                    Padding="18,12"
+                    Margin="0,0,0,18"
+                    Visibility="{Binding NeedsElevation, Converter={StaticResource BoolToVis}}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right"
+                            Style="{DynamicResource M3FilledButton}"
+                            Content="Restart as Administrator"
+                            Command="{Binding RestartAsAdminCommand}"
+                            VerticalAlignment="Center" />
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                        <TextBlock Text="NTFS MFT Direct Indexing requires Administrator privileges"
+                                   FontSize="13.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource M3OnSecondaryContainer}" />
+                        <TextBlock Text="Elevation lets SimpleDiskAnalyzer read the volume's $MFT directly for near-instant scanning. You can also load saved .sdasnap snapshots without elevation."
+                                   FontSize="12"
+                                   Foreground="{DynamicResource M3OnSecondaryContainer}"
+                                   Opacity="0.85" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- Drives Section Header -->
+            <DockPanel Margin="0,0,0,12">
+                <TextBlock Text="Available Drives"
+                           FontSize="16"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center" />
+                <Button Style="{DynamicResource M3TextButton}"
+                        Command="{Binding RefreshDrivesCommand}"
+                        HorizontalAlignment="Right">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Data="{StaticResource IconRefresh}" Fill="{DynamicResource M3Primary}" Width="15" Height="15" Stretch="Uniform" Margin="0,0,6,0" />
+                        <TextBlock Text="Refresh Drives" Foreground="{DynamicResource M3Primary}" />
+                    </StackPanel>
+                </Button>
+            </DockPanel>
+
+            <!-- Drive Cards -->
+            <ItemsControl ItemsSource="{Binding Drives}" Margin="0,0,0,22">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Style="{DynamicResource M3Card}"
+                                Width="278"
+                                Margin="0,0,14,14">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,10">
+                                    <Border Width="38" Height="38" CornerRadius="12"
+                                            Background="{DynamicResource M3SecondaryContainer}"
+                                            DockPanel.Dock="Left" Margin="0,0,12,0">
+                                        <Path Data="{StaticResource IconDrive}"
+                                              Fill="{DynamicResource M3OnSecondaryContainer}"
+                                              Width="18" Height="18" Stretch="Uniform" />
+                                    </Border>
+                                    <Border DockPanel.Dock="Right"
+                                            Background="{DynamicResource M3SurfaceContainerHigh}"
+                                            CornerRadius="8"
+                                            Padding="8,3"
+                                            VerticalAlignment="Top">
+                                        <TextBlock Text="{Binding DriveFormatBadge}"
+                                                   FontSize="11"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource M3OnSurfaceVariant}" />
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding DisplayName}"
+                                                   FontSize="15"
+                                                   FontWeight="SemiBold"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding DriveTypeText}"
+                                                   FontSize="11"
+                                                   Foreground="{DynamicResource M3OnSurfaceVariant}" />
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <ProgressBar Style="{DynamicResource M3ProgressBar}"
+                                             Minimum="0"
+                                             Maximum="100"
+                                             Value="{Binding UsedPercent, Mode=OneWay}"
+                                             Height="8"
+                                             Margin="0,2,0,8" />
+
+                                <DockPanel Margin="0,0,0,14">
+                                    <TextBlock FontSize="12" Foreground="{DynamicResource M3OnSurfaceVariant}">
+                                        <Run Text="{Binding UsedFormatted, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource M3OnSurface}" />
+                                        <Run Text=" / " />
+                                        <Run Text="{Binding TotalFormatted, Mode=OneWay}" />
+                                    </TextBlock>
+                                    <TextBlock Text="{Binding FreeFormatted, StringFormat={}{0} free}"
+                                               DockPanel.Dock="Right"
+                                               HorizontalAlignment="Right"
+                                               FontSize="12"
+                                               Foreground="{DynamicResource M3OnSurfaceVariant}" />
+                                </DockPanel>
+
+                                <Button Style="{DynamicResource M3FilledButton}"
+                                        Content="Scan Drive"
+                                        Command="{Binding DataContext.ScanDriveCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding}"
+                                        HorizontalAlignment="Stretch" />
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <!-- Quick Snapshot Tools & Recent Snapshots -->
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="320" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <Border Style="{DynamicResource M3Card}" Grid.Column="0">
+                    <StackPanel>
+                        <TextBlock Text="Snapshot Workflows" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8" />
+                        <TextBlock Text="Save a compressed snapshot of any drive or folder, open it later offline, or compare two snapshots to track space changes."
+                                   FontSize="12.5"
+                                   TextWrapping="Wrap"
+                                   Foreground="{DynamicResource M3OnSurfaceVariant}"
+                                   Margin="0,0,0,16" />
+                        <Button Style="{DynamicResource M3TonalButton}"
+                                Command="{Binding OpenSnapshotCommand}"
+                                HorizontalAlignment="Stretch"
+                                Margin="0,0,0,8"
+                                Content="Open Snapshot (.sdasnap)..." />
+                        <Button Style="{DynamicResource M3OutlinedButton}"
+                                Command="{Binding OpenSnapshotDiffHomeCommand}"
+                                HorizontalAlignment="Stretch"
+                                Content="Compare Two Snapshots..." />
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{DynamicResource M3Card}" Grid.Column="2">
+                    <StackPanel>
+                        <TextBlock Text="Recent Snapshots" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,10" />
+                        <TextBlock Text="No recent snapshots yet. Run a scan and click 'Save Snapshot' in the top bar."
+                                   FontSize="12.5"
+                                   Foreground="{DynamicResource M3OnSurfaceVariant}"
+                                   Visibility="{Binding RecentSnapshots.Count, Converter={StaticResource CountZeroToVis}}" />
+                        <ItemsControl ItemsSource="{Binding RecentSnapshots}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{DynamicResource M3SurfaceContainer}"
+                                            CornerRadius="12"
+                                            Padding="12,8"
+                                            Margin="0,0,0,8">
+                                        <DockPanel>
+                                            <Button Style="{DynamicResource M3TonalButton}"
+                                                    DockPanel.Dock="Right"
+                                                    Content="Load"
+                                                    Padding="14,5"
+                                                    Command="{Binding DataContext.OpenRecentSnapshotCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}" />
+                                            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                                <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" FontSize="13" />
+                                                <TextBlock FontSize="11.5" Foreground="{DynamicResource M3OnSurfaceVariant}">
+                                                    <Run Text="{Binding RootPath, Mode=OneWay}" />
+                                                    <Run Text=" · " />
+                                                    <Run Text="{Binding SizeFormatted, Mode=OneWay}" />
+                                                    <Run Text=" · " />
+                                                    <Run Text="{Binding DateFormatted, Mode=OneWay}" />
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

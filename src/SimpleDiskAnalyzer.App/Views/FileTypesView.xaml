@@ -1,0 +1,196 @@
+<UserControl x:Class="SimpleDiskAnalyzer.App.Views.FileTypesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="Transparent">
+
+    <Grid Margin="16,12,16,12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Empty state -->
+        <Border Grid.RowSpan="2"
+                Style="{DynamicResource M3Card}"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Padding="36,28"
+                Visibility="{Binding HasScan, Converter={StaticResource InvBoolToVis}}">
+            <StackPanel HorizontalAlignment="Center" MaxWidth="400">
+                <TextBlock Text="No Scan Loaded" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                <TextBlock Text="Scan a drive or open a snapshot to analyze file type and extension distribution."
+                           FontSize="13"
+                           Foreground="{DynamicResource M3OnSurfaceVariant}"
+                           TextWrapping="Wrap"
+                           TextAlignment="Center"
+                           Margin="0,8,0,0" />
+            </StackPanel>
+        </Border>
+
+        <!-- Category Summary Strip -->
+        <ScrollViewer Grid.Row="0"
+                      HorizontalScrollBarVisibility="Auto"
+                      VerticalScrollBarVisibility="Disabled"
+                      Margin="0,0,0,12"
+                      Visibility="{Binding HasScan, Converter={StaticResource BoolToVis}}">
+            <ItemsControl ItemsSource="{Binding CategorySummaries}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Style="{DynamicResource M3Card}"
+                                Padding="14,10"
+                                Margin="0,0,10,0"
+                                MinWidth="156">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Name}" FontSize="12" Foreground="{DynamicResource M3OnSurfaceVariant}" />
+                                <DockPanel Margin="0,4,0,6">
+                                    <TextBlock Text="{Binding SizeFormatted}" FontSize="16" FontWeight="Bold" Margin="0,0,10,0" />
+                                    <TextBlock Text="{Binding PercentFormatted}"
+                                               DockPanel.Dock="Right"
+                                               HorizontalAlignment="Right"
+                                               VerticalAlignment="Bottom"
+                                               FontSize="12"
+                                               Foreground="{DynamicResource M3Primary}"
+                                               FontWeight="SemiBold" />
+                                </DockPanel>
+                                <ProgressBar Style="{DynamicResource M3ProgressBar}"
+                                             Minimum="0"
+                                             Maximum="100"
+                                             Value="{Binding PercentValue, Mode=OneWay}"
+                                             Height="5" />
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+
+        <!-- Extensions Table & Matching Files -->
+        <Grid Grid.Row="1" Visibility="{Binding HasScan, Converter={StaticResource BoolToVis}}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.1*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="1.2*" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Style="{DynamicResource M3Card}" Padding="0" ClipToBounds="True">
+                <DockPanel>
+                    <Border DockPanel.Dock="Top"
+                            Background="{DynamicResource M3SurfaceContainer}"
+                            Padding="14,10"
+                            BorderBrush="{DynamicResource M3OutlineVariant}"
+                            BorderThickness="0,0,0,1">
+                        <TextBlock Text="Extensions Ordered by Occupied Size" FontSize="14" FontWeight="SemiBold" />
+                    </Border>
+                    <DataGrid Style="{DynamicResource M3DataGrid}"
+                              BorderThickness="0"
+                              ItemsSource="{Binding ExtensionStats}"
+                              SelectedItem="{Binding SelectedExtension, Mode=TwoWay}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Extension" Binding="{Binding Extension}" Width="110">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="Category" Binding="{Binding CategoryName}" Width="*" />
+                            <DataGridTextColumn Header="Total Size" Binding="{Binding SizeFormatted}" Width="92">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="HorizontalAlignment" Value="Right" />
+                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTemplateColumn Header="Share" Width="105">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Grid VerticalAlignment="Center">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="42" />
+                                            </Grid.ColumnDefinitions>
+                                            <ProgressBar Style="{DynamicResource M3ProgressBar}"
+                                                         Minimum="0"
+                                                         Maximum="100"
+                                                         Value="{Binding PercentValue, Mode=OneWay}"
+                                                         Height="5"
+                                                         Margin="0,0,6,0" />
+                                            <TextBlock Grid.Column="1"
+                                                       Text="{Binding PercentFormatted}"
+                                                       FontSize="11.5"
+                                                       HorizontalAlignment="Right"
+                                                       Foreground="{DynamicResource M3OnSurfaceVariant}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Files" Binding="{Binding FileCountFormatted}" Width="74">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="HorizontalAlignment" Value="Right" />
+                                        <Setter Property="Foreground" Value="{DynamicResource M3OnSurfaceVariant}" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </Border>
+
+            <Border Grid.Column="2" Style="{DynamicResource M3Card}" Padding="0" ClipToBounds="True">
+                <DockPanel>
+                    <Border DockPanel.Dock="Top"
+                            Background="{DynamicResource M3SurfaceContainer}"
+                            Padding="14,10"
+                            BorderBrush="{DynamicResource M3OutlineVariant}"
+                            BorderThickness="0,0,0,1">
+                        <DockPanel>
+                            <TextBlock Text="Double-click a file to locate in Analyzer"
+                                       DockPanel.Dock="Right"
+                                       FontSize="11.5"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource M3OnSurfaceVariant}" />
+                            <TextBlock FontSize="14" FontWeight="SemiBold">
+                                <Run Text="Largest Files: " />
+                                <Run Text="{Binding SelectedExtension.Extension, FallbackValue=—, Mode=OneWay}" Foreground="{DynamicResource M3Primary}" />
+                            </TextBlock>
+                        </DockPanel>
+                    </Border>
+                    <DataGrid x:Name="ExtFilesGrid"
+                              Style="{DynamicResource M3DataGrid}"
+                              BorderThickness="0"
+                              ItemsSource="{Binding SelectedExtensionFiles}"
+                              MouseDoubleClick="ExtFilesGrid_MouseDoubleClick">
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="File &amp; Relative Path" Width="2*">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding DisplaySubPath}" FontSize="10.5" Foreground="{DynamicResource M3OnSurfaceVariant}" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Size" Binding="{Binding SizeFormatted}" Width="92">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="HorizontalAlignment" Value="Right" />
+                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="Modified" Binding="{Binding ModifiedFormatted}" Width="118" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>
