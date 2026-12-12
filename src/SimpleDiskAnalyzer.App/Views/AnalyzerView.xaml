@@ -161,6 +161,11 @@
                 </Button>
 
                 <ToggleButton Style="{DynamicResource M3FilterChip}"
+                              Content="Pack Small"
+                              IsChecked="{Binding PackSmallItems}"
+                              Margin="0,0,8,0"
+                              ToolTip="Pack small files and folders into a fixed-size Others block" />
+                <ToggleButton Style="{DynamicResource M3FilterChip}"
                               Content="Color by File Type"
                               IsChecked="{Binding IsCategoryColorMode}"
                               Margin="0,0,8,0" />
@@ -203,7 +208,10 @@
                                                      IsDarkTheme="{Binding IsDarkMode}"
                                                      RootPath="{Binding ActiveRootPath}"
                                                      IsSnapshotMode="{Binding IsSnapshotMode}"
+                                                     PackSmallItems="{Binding PackSmallItems}"
                                                      NodeActivated="TreemapControl_NodeActivated"
+                                                     OthersGroupActivated="TreemapControl_OthersGroupActivated"
+                                                     ShowAllInListRequested="TreemapControl_ShowAllInListRequested"
                                                      NavigateUpRequested="TreemapControl_NavigateUpRequested"
                                                      NavigateBackRequested="TreemapControl_NavigateBackRequested"
                                                      RevealInExplorerRequested="TreemapControl_RevealInExplorerRequested"
@@ -225,7 +233,29 @@
                     Padding="0"
                     ClipToBounds="True"
                     Visibility="{Binding IsListVisible, Converter={StaticResource BoolToVis}}">
-                <DataGrid x:Name="ItemsGrid"
+                <DockPanel>
+                    <Border DockPanel.Dock="Top"
+                            Background="{DynamicResource M3SecondaryContainer}"
+                            BorderBrush="{DynamicResource M3OutlineVariant}"
+                            BorderThickness="0,0,0,1"
+                            Padding="12,8"
+                            Visibility="{Binding IsShowingOthersOnly, Converter={StaticResource BoolToVis}}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right"
+                                    Style="{DynamicResource M3TonalButton}"
+                                    Content="Show All Files"
+                                    Command="{Binding ShowAllItemsCommand}"
+                                    Padding="12,4" />
+                            <TextBlock Text="{Binding ActiveOthersBannerText}"
+                                       VerticalAlignment="Center"
+                                       FontSize="12.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource M3OnSecondaryContainer}"
+                                       TextTrimming="CharacterEllipsis"
+                                       Margin="0,0,10,0" />
+                        </DockPanel>
+                    </Border>
+                    <DataGrid x:Name="ItemsGrid"
                           Style="{DynamicResource M3DataGrid}"
                           BorderThickness="0"
                           ItemsSource="{Binding AnalyzerRows}"
@@ -328,6 +358,7 @@
                         <DataGridTextColumn Header="Modified" Binding="{Binding ModifiedFormatted}" Width="118" />
                     </DataGrid.Columns>
                 </DataGrid>
+                </DockPanel>
             </Border>
         </Grid>
     </Grid>

@@ -296,9 +296,15 @@ public sealed class NtfsMftScanner
         return null;
     }
 
-    private static string NormalizeRootPath(string path)
+    public static string NormalizeRootPath(string path)
     {
-        string full = Path.GetFullPath(path.Trim());
+        string cleaned = path.Trim().Trim('"');
+        if (cleaned.Length == 2 && char.IsLetter(cleaned[0]) && cleaned[1] == ':')
+        {
+            cleaned += Path.DirectorySeparatorChar;
+        }
+
+        string full = Path.GetFullPath(cleaned);
         string? root = Path.GetPathRoot(full);
         if (root is not null &&
             string.Equals(full.TrimEnd(Path.DirectorySeparatorChar), root.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))

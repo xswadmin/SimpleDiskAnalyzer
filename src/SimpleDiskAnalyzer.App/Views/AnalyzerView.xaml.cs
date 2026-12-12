@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using SimpleDiskAnalyzer.App.Controls;
 using SimpleDiskAnalyzer.App.ViewModels;
+using SimpleDiskAnalyzer.Core.Layout;
 using SimpleDiskAnalyzer.Core.Models;
 
 namespace SimpleDiskAnalyzer.App.Views;
@@ -66,6 +67,12 @@ public partial class AnalyzerView : UserControl
 
     private void TreemapControl_NodeActivated(object? sender, FileSystemNode node)
         => Vm?.NavigateToDirectory(node, pushHistory: true);
+
+    private void TreemapControl_OthersGroupActivated(object? sender, TreemapRect rect)
+        => Vm?.InspectOthersGroup(rect);
+
+    private void TreemapControl_ShowAllInListRequested(object? sender, FileSystemNode? parentDirectory)
+        => Vm?.ShowAllDirectoryItems(parentDirectory);
 
     private void TreemapControl_NavigateUpRequested(object? sender, EventArgs e)
         => Vm?.NavigateUp();

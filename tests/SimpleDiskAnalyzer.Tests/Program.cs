@@ -9,6 +9,7 @@ using SimpleDiskAnalyzer.Tests;
 
 RegisterSizeFormatterTests();
 RegisterFileCategoryClassifierTests();
+RegisterCommandLineAndPathTests();
 RegisterNtfsMftParserTests();
 RegisterSquarifiedTreemapLayoutTests();
 RegisterSnapshotSerializerTests();
@@ -82,6 +83,21 @@ static void RegisterFileCategoryClassifierTests()
         Assert.Equal(FileCategory.SystemAndData, FileCategoryClassifier.Classify(".sqlite"));
         Assert.Equal(FileCategory.Other, FileCategoryClassifier.Classify(".unknownext"));
         Assert.Equal(FileCategory.Other, FileCategoryClassifier.Classify(""));
+    });
+}
+
+static void RegisterCommandLineAndPathTests()
+{
+    TestRunner.Test("CommandLineAndPathTests.QuoteAndNormalizeDriveRoot", () =>
+    {
+        Assert.Equal("\"C:\\\\\"", Win32Native.QuoteWindowsCommandLineArg(@"C:\"));
+        Assert.Equal("\"D:\\My Folder\\\\\"", Win32Native.QuoteWindowsCommandLineArg(@"D:\My Folder\"));
+        Assert.Equal("\"C:\\Windows\"", Win32Native.QuoteWindowsCommandLineArg(@"C:\Windows"));
+
+        Assert.Equal(@"C:\", NtfsMftScanner.NormalizeRootPath(@"C:\"));
+        Assert.Equal(@"C:\", NtfsMftScanner.NormalizeRootPath("C:"));
+        Assert.Equal(@"C:\", NtfsMftScanner.NormalizeRootPath("C:\""));
+        Assert.Equal(@"D:\Projects", NtfsMftScanner.NormalizeRootPath(@"D:\Projects\"));
     });
 }
 
@@ -221,6 +237,61 @@ static void RegisterSquarifiedTreemapLayoutTests()
         Assert.True(hasFree, "Free Space rect should be present");
         Assert.True(hasExpandedDirA, "DirA should be rendered as expanded SpaceSniffer container");
         Assert.True(hasNestedChildA1, "Nested child a1.mp4 should be laid out inside DirA");
+    });
+
+    TestRunner.Test("SquarifiedTreemapLayoutTests.PacksManySmallItemsIntoFixedSizeOthersBlock", () =>
+    {
+        var root = new FileSystemNode("WinSxS", isDirectory: true, null, DateTime.UtcNow);
+        var children = new List<FileSystemNode>(5020);
+
+        // 20 large folders (50MB..100MB) totaling ~1.47GB
+        for (int i = 0; i < 20; i++)
+        {
+            long folderSize = (50L + i * 2) * 1024 * 1024;
+            var dir = new FileSystemNode($"amd64_pkg_{i}", isDirectory: true, root, DateTime.UtcNow);
+            var payload = new FileSystemNode("payload.dll", isDirectory: false, dir, DateTime.UtcNow, size: folderSize);
+            dir.SetChildren([payload]);
+            children.Add(dir);
+        }
+
+        // 5,000 tiny folders (1MB each = 5GB total, >75% of total bytes!)
+        const long tinySize = 1024L * 1024;
+        for (int i = 0; i < 5000; i++)
+        {
+            var dir = new FileSystemNode($"tiny_pkg_{i}", isDirectory: true, root, DateTime.UtcNow);
+            var payload = new FileSystemNode("tiny.manifest", isDirectory: false, dir, DateTime.UtcNow, size: tinySize);
+            dir.SetChildren([payload]);
+            children.Add(dir);
+        }
+
+        root.SetChildren(children.ToArray());
+        root.RecomputeCountsRecursive();
+        root.SortChildrenDescendingRecursive();
+
+        var packedRects = SquarifiedTreemapLayout.ComputeLayout(root, 1200, 700, maxDepth: 2, packSmallItems: true);
+        Assert.True(packedRects.Count <= 60, $"Expected compact packed layout (<= 60 rects), got {packedRects.Count}");
+
+        var topOthers = packedRects.Where(r => r.Depth == 0 && r.IsOthersGroup).ToList();
+        Assert.Equal(1, topOthers.Count, "Exactly 1 top-level Others block expected");
+
+        var others = topOthers[0];
+        double totalArea = 1200.0 * 700.0;
+        double othersAreaRatio = (others.Width * others.Height) / totalArea;
+        Assert.True(othersAreaRatio <= 0.16 && othersAreaRatio >= 0.04, $"Others visual area ratio should be capped near 12%, got {othersAreaRatio:P1}");
+        Assert.Equal(5000, others.GroupedItemCount, "All 5000 tiny folders packed into Others");
+        Assert.Equal(5000L * tinySize, others.GroupedTotalBytes, "GroupedTotalBytes matches real bytes of packed items");
+        Assert.True(ReferenceEquals(others.ParentDirectory, root), "ParentDirectory references root");
+        Assert.True(others.GroupedNodes is not null && others.GroupedNodes.Count == 5000, "GroupedNodes contains all 5000 packed items");
+        Assert.True(others.GroupedNodes!.All(n => n.Name.StartsWith("tiny_pkg_", StringComparison.Ordinal)), "GroupedNodes contains only packed small items");
+
+        foreach (var r in packedRects)
+        {
+            Assert.True(r.X >= -0.01 && r.Y >= -0.01 && r.X + r.Width <= 1200.01 && r.Y + r.Height <= 700.01, $"Rect {r.Label} within bounds");
+        }
+
+        // With packing disabled, no Others rect is emitted
+        var unpackedRects = SquarifiedTreemapLayout.ComputeLayout(root, 1200, 700, maxDepth: 2, packSmallItems: false);
+        Assert.False(unpackedRects.Any(r => r.IsOthersGroup), "No Others block when packSmallItems is false");
     });
 }
 

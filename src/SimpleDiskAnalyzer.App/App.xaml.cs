@@ -7,6 +7,7 @@ using System.Windows.Media.Imaging;
 using SimpleDiskAnalyzer.App.Controls;
 using SimpleDiskAnalyzer.App.Themes;
 using SimpleDiskAnalyzer.App.ViewModels;
+using SimpleDiskAnalyzer.Core.Layout;
 using SimpleDiskAnalyzer.Core.Models;
 using SimpleDiskAnalyzer.Core.Scanning;
 using SimpleDiskAnalyzer.Core.Snapshots;
@@ -127,7 +128,37 @@ public partial class App : Application
                 return 1;
             }
 
-            // 5. Snapshot save/load + diff
+            // 5. Inspect Others Only vs Show All Files separation
+            var manyEntries = new MftEntry[90];
+            NtfsMftParser.ProcessRecord(BuildSyntheticMftRecord(isDir: true, parentIdx: 5, name: ".", ns: 3, residentDataLen: 0, nonResidentSize: 0), 5, manyEntries);
+            for (int i = 0; i < 60; i++)
+            {
+                long sz = i < 5 ? 500_000 : 1_000;
+                NtfsMftParser.ProcessRecord(BuildSyntheticMftRecord(isDir: false, parentIdx: 5, name: $"item_{i}.bin", ns: 1, residentDataLen: 0, nonResidentSize: sz), (uint)(16 + i), manyEntries);
+            }
+            ScanResult manyScan = NtfsMftParser.BuildTree(manyEntries, @"D:\", string.Empty, 4096, 10_000_000, 0, TimeSpan.FromMilliseconds(10));
+            vm.ApplyLoadedScan(manyScan);
+            var manyRects = SquarifiedTreemapLayout.ComputeLayout(manyScan.Root, 900, 560, maxDepth: 2, packSmallItems: true);
+            TreemapRect? othersRect = manyRects.FirstOrDefault(r => r.Depth == 0 && r.IsOthersGroup);
+            if (othersRect is null)
+            {
+                Console.Error.WriteLine("SMOKE_TEST_FAIL: expected Others rect in 60-item layout");
+                return 1;
+            }
+            vm.InspectOthersGroup(othersRect);
+            if (!vm.IsShowingOthersOnly || vm.AnalyzerRows.Count != othersRect.GroupedItemCount)
+            {
+                Console.Error.WriteLine($"SMOKE_TEST_FAIL: InspectOthersGroup expected {othersRect.GroupedItemCount} rows, got {vm.AnalyzerRows.Count}");
+                return 1;
+            }
+            vm.ShowAllDirectoryItems();
+            if (vm.IsShowingOthersOnly || vm.AnalyzerRows.Count != manyScan.Root.Children.Count)
+            {
+                Console.Error.WriteLine($"SMOKE_TEST_FAIL: ShowAllDirectoryItems expected {manyScan.Root.Children.Count} rows, got {vm.AnalyzerRows.Count}");
+                return 1;
+            }
+
+            // 6. Snapshot save/load + diff
             await SnapshotSerializer.SaveAsync(scan1, snapPath);
             ScanResult loadedSnap = await SnapshotSerializer.LoadAsync(snapPath);
 

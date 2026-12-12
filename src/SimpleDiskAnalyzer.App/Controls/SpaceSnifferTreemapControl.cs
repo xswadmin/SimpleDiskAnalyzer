@@ -73,7 +73,13 @@ public sealed class SpaceSnifferTreemapControl : FrameworkElement
         nameof(IsSnapshotMode), typeof(bool), typeof(SpaceSnifferTreemapControl),
         new FrameworkPropertyMetadata(false));
 
+    public static readonly DependencyProperty PackSmallItemsProperty = DependencyProperty.Register(
+        nameof(PackSmallItems), typeof(bool), typeof(SpaceSnifferTreemapControl),
+        new FrameworkPropertyMetadata(true, OnLayoutPropertyChanged));
+
     public event EventHandler<FileSystemNode>? NodeActivated;
+    public event EventHandler<TreemapRect>? OthersGroupActivated;
+    public event EventHandler<FileSystemNode?>? ShowAllInListRequested;
     public event EventHandler? NavigateUpRequested;
     public event EventHandler? NavigateBackRequested;
     public event EventHandler<FileSystemNode>? RevealInExplorerRequested;
@@ -158,6 +164,12 @@ public sealed class SpaceSnifferTreemapControl : FrameworkElement
         set => SetValue(IsSnapshotModeProperty, value);
     }
 
+    public bool PackSmallItems
+    {
+        get => (bool)GetValue(PackSmallItemsProperty);
+        set => SetValue(PackSmallItemsProperty, value);
+    }
+
     protected override int VisualChildrenCount => _visuals.Count;
 
     protected override Visual GetVisualChild(int index) => _visuals[index];
@@ -213,7 +225,8 @@ public sealed class SpaceSnifferTreemapControl : FrameworkElement
             h,
             MaxDepth,
             effectiveFree,
-            FilterQuery);
+            FilterQuery,
+            PackSmallItems);
 
         _hoveredRect = null;
         RenderMap();
@@ -266,7 +279,25 @@ public sealed class SpaceSnifferTreemapControl : FrameworkElement
             dc.PushOpacity(r.MatchesFilter ? 1.0 : 0.25);
             dc.DrawRoundedRectangle(fill, borderPen, bounds, radius, radius);
 
-            if (r.IsExpandedContainer && r.HeaderHeight > 0)
+            if (r.IsOthersGroup)
+            {
+                if (bounds.Width >= 56 && bounds.Height >= 36)
+                {
+                    string title = $"Others · {r.GroupedItemCount:N0} items";
+                    string pct = SizeFormatter.FormatPercentValue(r.RealPercentOfParent);
+                    DrawClippedText(dc, title, bounds.X + 6, bounds.Y + 4, bounds.Width - 12, 16, 11.0, SemiBoldTypeface, textBrush, dpi);
+                    DrawClippedText(dc, $"{r.SizeText} ({pct})", bounds.X + 6, bounds.Y + 19, bounds.Width - 12, 15, 10.0, NormalTypeface, textBrush, dpi, opacity: 0.9);
+                    if (bounds.Height >= 56 && bounds.Width >= 130)
+                    {
+                        DrawClippedText(dc, "Double-click to inspect Others", bounds.X + 6, bounds.Y + 35, bounds.Width - 12, 14, 9.5, NormalTypeface, textBrush, dpi, opacity: 0.7);
+                    }
+                }
+                else if (bounds.Width >= 34 && bounds.Height >= 18)
+                {
+                    DrawClippedText(dc, $"+{r.GroupedItemCount:N0}", bounds.X + 4, bounds.Y + 2, bounds.Width - 8, bounds.Height - 4, 10.0, SemiBoldTypeface, textBrush, dpi);
+                }
+            }
+            else if (r.IsExpandedContainer && r.HeaderHeight > 0)
             {
                 Rect headerRect = new(bounds.X, bounds.Y, bounds.Width, Math.Min(r.HeaderHeight, bounds.Height));
                 dc.DrawRoundedRectangle(headerFill, null, headerRect, radius, radius);
@@ -334,6 +365,16 @@ public sealed class SpaceSnifferTreemapControl : FrameworkElement
 
     private (Brush Fill, Brush HeaderFill, Pen BorderPen, Brush TextBrush) ResolveBrushes(TreemapRect rect, bool dark)
     {
+        if (rect.IsOthersGroup)
+        {
+            Color othersBg = dark ? Color.FromRgb(0x2B, 0x28, 0x32) : Color.FromRgb(0xE6, 0xE0, 0xEC);
+            Color othersBorder = dark ? Color.FromRgb(0x93, 0x8F, 0x99) : Color.FromRgb(0x79, 0x74, 0x7E);
+            Color othersText = dark ? Color.FromRgb(0xE6, 0xE0, 0xE9) : Color.FromRgb(0x36, 0x30, 0x3D);
+            var dashedPen = new Pen(CreateFrozenBrush(othersBorder), 1.1) { DashStyle = DashStyles.Dash };
+            dashedPen.Freeze();
+            return (CreateFrozenBrush(othersBg), CreateFrozenBrush(othersBg), dashedPen, CreateFrozenBrush(othersText));
+        }
+
         if (rect.IsFreeSpace)
         {
             Color freeBg = dark ? Color.FromRgb(0x23, 0x33, 0x29) : Color.FromRgb(0xD6, 0xEE, 0xDC);
@@ -525,12 +566,21 @@ public sealed class SpaceSnifferTreemapControl : FrameworkElement
         Point pos = e.GetPosition(this);
         TreemapRect? hit = HitTestRect(pos);
 
-        if (hit?.Node is not null)
+        if (hit is not null)
         {
-            SelectedNode = hit.Node;
-            if (e.ClickCount >= 2 && hit.Node.IsDirectory)
+            if (hit.IsOthersGroup && e.ClickCount >= 2)
             {
-                NodeActivated?.Invoke(this, hit.Node);
+                OthersGroupActivated?.Invoke(this, hit);
+                return;
+            }
+
+            if (hit.Node is not null)
+            {
+                SelectedNode = hit.Node;
+                if (e.ClickCount >= 2 && hit.Node.IsDirectory)
+                {
+                    NodeActivated?.Invoke(this, hit.Node);
+                }
             }
         }
     }
@@ -540,7 +590,19 @@ public sealed class SpaceSnifferTreemapControl : FrameworkElement
         base.OnMouseRightButtonUp(e);
         Point pos = e.GetPosition(this);
         TreemapRect? hit = HitTestRect(pos);
-        if (hit?.Node is null)
+        if (hit is null)
+        {
+            return;
+        }
+
+        if (hit.IsOthersGroup)
+        {
+            ShowOthersContextMenu(hit);
+            e.Handled = true;
+            return;
+        }
+
+        if (hit.Node is null)
         {
             return;
         }
@@ -548,6 +610,22 @@ public sealed class SpaceSnifferTreemapControl : FrameworkElement
         SelectedNode = hit.Node;
         ShowNodeContextMenu(hit.Node);
         e.Handled = true;
+    }
+
+    private void ShowOthersContextMenu(TreemapRect hit)
+    {
+        var menu = new ContextMenu();
+
+        var inspectOthers = new MenuItem { Header = $"Inspect Others Only ({hit.GroupedItemCount:N0} items)" };
+        inspectOthers.Click += (_, _) => OthersGroupActivated?.Invoke(this, hit);
+        menu.Items.Add(inspectOthers);
+
+        var showAll = new MenuItem { Header = "Show All Files in Folder" };
+        showAll.Click += (_, _) => ShowAllInListRequested?.Invoke(this, hit.ParentDirectory);
+        menu.Items.Add(showAll);
+
+        menu.PlacementTarget = this;
+        menu.IsOpen = true;
     }
 
     protected override void OnMouseDown(MouseButtonEventArgs e)
@@ -638,6 +716,15 @@ public sealed class SpaceSnifferTreemapControl : FrameworkElement
         if (rect is null)
         {
             _toolTip.Content = null;
+            return;
+        }
+
+        if (rect.IsOthersGroup)
+        {
+            string pctReal = SizeFormatter.FormatPercentValue(rect.RealPercentOfParent);
+            string minSize = SizeFormatter.FormatBytes(rect.GroupedSmallestItemBytes);
+            string maxSize = SizeFormatter.FormatBytes(rect.GroupedLargestItemBytes);
+            _toolTip.Content = $"Others ({rect.GroupedItemCount:N0} small items)\nCombined Size: {rect.SizeText} ({pctReal} of current folder)\nSize Range: {minSize} – {maxSize}\nPacked into a fixed-size block to keep large items readable.\nDouble-click to show only these packed items (right-click for Show All).";
             return;
         }
 

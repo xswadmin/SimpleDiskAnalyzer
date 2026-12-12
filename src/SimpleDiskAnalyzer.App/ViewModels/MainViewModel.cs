@@ -9,6 +9,7 @@ using SimpleDiskAnalyzer.App.Controls;
 using SimpleDiskAnalyzer.App.Services;
 using SimpleDiskAnalyzer.App.Themes;
 using SimpleDiskAnalyzer.Core.Analysis;
+using SimpleDiskAnalyzer.Core.Layout;
 using SimpleDiskAnalyzer.Core.Models;
 using SimpleDiskAnalyzer.Core.Scanning;
 using SimpleDiskAnalyzer.Core.Snapshots;
@@ -53,12 +54,16 @@ public sealed class MainViewModel : ObservableObject
     private FileSystemNode? _selectedNode;
     private NodeRowViewModel? _selectedRow;
     private ExtensionStatViewModel? _selectedExtension;
+    private IReadOnlyList<FileSystemNode>? _activeOthersNodes;
+    private FileSystemNode? _activeOthersParentDirectory;
+    private string _activeOthersBannerText = string.Empty;
 
     private AppSection _activeSection = AppSection.Home;
     private AnalyzerViewMode _viewMode = AnalyzerViewMode.Split;
     private TreemapColorMode _colorMode = TreemapColorMode.SpaceSnifferTonal;
     private int _treemapMaxDepth = 3;
     private bool _showFreeSpace = true;
+    private bool _packSmallItems = true;
     private long _driveFreeBytes;
     private int _treemapLayoutVersion;
     private string _searchQuery = string.Empty;
@@ -137,6 +142,7 @@ public sealed class MainViewModel : ObservableObject
         DecreaseDepthCommand = new RelayCommand(() => TreemapMaxDepth = Math.Clamp(TreemapMaxDepth - 1, 1, 6));
         ToggleThemeCommand = new RelayCommand(() => IsDarkMode = !IsDarkMode);
         ClearSearchCommand = new RelayCommand(() => SearchQuery = string.Empty);
+        ShowAllItemsCommand = new RelayCommand(() => ShowAllDirectoryItems(null));
 
         LoadBaselineSnapshotCommand = new RelayCommand(() => _ = LoadDiffSnapshotAsync(isBaseline: true));
         LoadTargetSnapshotCommand = new RelayCommand(() => _ = LoadDiffSnapshotAsync(isBaseline: false));
@@ -176,6 +182,7 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand DecreaseDepthCommand { get; }
     public RelayCommand ToggleThemeCommand { get; }
     public RelayCommand ClearSearchCommand { get; }
+    public RelayCommand ShowAllItemsCommand { get; }
     public RelayCommand LoadBaselineSnapshotCommand { get; }
     public RelayCommand LoadTargetSnapshotCommand { get; }
     public RelayCommand UseCurrentAsTargetCommand { get; }
@@ -228,6 +235,11 @@ public sealed class MainViewModel : ObservableObject
         {
             if (SetProperty(ref _viewMode, value))
             {
+                if (value == AnalyzerViewMode.LargestFiles && _activeOthersNodes is not null)
+                {
+                    ClearOthersFilterInternal();
+                }
+
                 OnPropertyChanged(nameof(IsSplitView));
                 OnPropertyChanged(nameof(IsMapOnlyView));
                 OnPropertyChanged(nameof(IsListOnlyView));
@@ -238,6 +250,9 @@ public sealed class MainViewModel : ObservableObject
             }
         }
     }
+
+    public bool IsShowingOthersOnly => _activeOthersNodes is not null;
+    public string ActiveOthersBannerText => _activeOthersBannerText;
 
     public bool IsSplitView { get => ViewMode == AnalyzerViewMode.Split; set { if (value) ViewMode = AnalyzerViewMode.Split; } }
     public bool IsMapOnlyView { get => ViewMode == AnalyzerViewMode.MapOnly; set { if (value) ViewMode = AnalyzerViewMode.MapOnly; } }
@@ -277,6 +292,12 @@ public sealed class MainViewModel : ObservableObject
     {
         get => _showFreeSpace;
         set => SetProperty(ref _showFreeSpace, value);
+    }
+
+    public bool PackSmallItems
+    {
+        get => _packSmallItems;
+        set => SetProperty(ref _packSmallItems, value);
     }
 
     public long DriveFreeBytes
@@ -581,7 +602,7 @@ public sealed class MainViewModel : ObservableObject
             return;
         }
 
-        string fullPath = Path.GetFullPath(rootPath.Trim());
+        string fullPath = NtfsMftScanner.NormalizeRootPath(rootPath);
         string? volumeRoot = Path.GetPathRoot(fullPath);
         if (!string.IsNullOrEmpty(volumeRoot))
         {
@@ -616,6 +637,7 @@ public sealed class MainViewModel : ObservableObject
         _currentScan = null;
         _liveRootNode = null;
         _backHistory.Clear();
+        ClearOthersFilterInternal();
         _searchQuery = string.Empty;
         OnPropertyChanged(nameof(SearchQuery));
         OnPropertyChanged(nameof(CanNavigateBack));
@@ -700,7 +722,7 @@ public sealed class MainViewModel : ObservableObject
                 FileName = exePath,
                 UseShellExecute = true,
                 Verb = "runas",
-                Arguments = string.IsNullOrWhiteSpace(autoScanPath) ? string.Empty : $"--scan \"{autoScanPath}\""
+                Arguments = string.IsNullOrWhiteSpace(autoScanPath) ? string.Empty : $"--scan {Win32Native.QuoteWindowsCommandLineArg(autoScanPath)}"
             };
             Process.Start(psi);
             Application.Current?.Shutdown();
@@ -717,6 +739,7 @@ public sealed class MainViewModel : ObservableObject
         _currentScan = result;
         _liveRootNode = result.Root;
         _backHistory.Clear();
+        ClearOthersFilterInternal();
         DriveFreeBytes = result.DriveFreeBytes;
 
         OnPropertyChanged(nameof(HasScan));
@@ -750,11 +773,75 @@ public sealed class MainViewModel : ObservableObject
         }
 
         CurrentDirectory = directory;
+        ClearOthersFilterInternal();
         SelectedNode = null;
         SelectedRow = null;
         RebuildBreadcrumbs();
         RefreshAnalyzerRows();
         TreemapLayoutVersion++;
+    }
+
+    public void InspectOthersGroup(TreemapRect othersRect)
+    {
+        if (othersRect.GroupedNodes is null || othersRect.GroupedNodes.Count == 0)
+        {
+            return;
+        }
+
+        _activeOthersNodes = othersRect.GroupedNodes;
+        _activeOthersParentDirectory = othersRect.ParentDirectory;
+
+        string parentSuffix = (othersRect.ParentDirectory is not null &&
+                               CurrentDirectory is not null &&
+                               !ReferenceEquals(othersRect.ParentDirectory, CurrentDirectory))
+            ? $" in {othersRect.ParentDirectory.Name}"
+            : string.Empty;
+
+        _activeOthersBannerText = $"Showing Others only — {othersRect.GroupedItemCount:N0} items ({othersRect.SizeText}){parentSuffix}";
+        OnPropertyChanged(nameof(IsShowingOthersOnly));
+        OnPropertyChanged(nameof(ActiveOthersBannerText));
+
+        if (ViewMode is AnalyzerViewMode.MapOnly or AnalyzerViewMode.LargestFiles)
+        {
+            ViewMode = AnalyzerViewMode.Split;
+        }
+        else
+        {
+            RefreshAnalyzerRows();
+        }
+    }
+
+    public void ShowAllDirectoryItems(FileSystemNode? targetDirectory = null)
+    {
+        ClearOthersFilterInternal();
+
+        if (targetDirectory is not null && !ReferenceEquals(targetDirectory, CurrentDirectory))
+        {
+            NavigateToDirectory(targetDirectory, pushHistory: true);
+        }
+        else
+        {
+            RefreshAnalyzerRows();
+        }
+
+        if (ViewMode == AnalyzerViewMode.MapOnly)
+        {
+            ViewMode = AnalyzerViewMode.Split;
+        }
+    }
+
+    private void ClearOthersFilterInternal()
+    {
+        if (_activeOthersNodes is null && string.IsNullOrEmpty(_activeOthersBannerText))
+        {
+            return;
+        }
+
+        _activeOthersNodes = null;
+        _activeOthersParentDirectory = null;
+        _activeOthersBannerText = string.Empty;
+        OnPropertyChanged(nameof(IsShowingOthersOnly));
+        OnPropertyChanged(nameof(ActiveOthersBannerText));
     }
 
     public void NavigateUp()
@@ -817,11 +904,18 @@ public sealed class MainViewModel : ObservableObject
         }
         else
         {
-            IReadOnlyList<FileSystemNode> children = CurrentDirectory.Children;
-            var sorted = new List<FileSystemNode>(children.Count);
-            for (int i = 0; i < children.Count; i++)
+            IReadOnlyList<FileSystemNode> source = _activeOthersNodes ?? CurrentDirectory.Children;
+            long rowBaseSize = (_activeOthersNodes is not null && _activeOthersParentDirectory is not null)
+                ? Math.Max(1, _activeOthersParentDirectory.Size)
+                : parentSize;
+            bool showRel = _activeOthersNodes is not null &&
+                           _activeOthersParentDirectory is not null &&
+                           !ReferenceEquals(_activeOthersParentDirectory, CurrentDirectory);
+
+            var sorted = new List<FileSystemNode>(source.Count);
+            for (int i = 0; i < source.Count; i++)
             {
-                var child = children[i];
+                var child = source[i];
                 if (string.IsNullOrWhiteSpace(SearchQuery) || NodeQueryService.SubtreeMatches(child, SearchQuery))
                 {
                     sorted.Add(child);
@@ -836,7 +930,7 @@ public sealed class MainViewModel : ObservableObject
 
             foreach (FileSystemNode item in sorted)
             {
-                AnalyzerRows.Add(new NodeRowViewModel(item, parentSize, rootPath));
+                AnalyzerRows.Add(new NodeRowViewModel(item, rowBaseSize, rootPath, showRelativePath: showRel));
             }
         }
 
@@ -1203,6 +1297,21 @@ public sealed class MainViewModel : ObservableObject
         }
 
         NodeQueryService.RemoveNodeAndUpdateAncestors(node);
+        if (_activeOthersNodes is not null)
+        {
+            var remaining = _activeOthersNodes.Where(n => !ReferenceEquals(n, node)).ToArray();
+            if (remaining.Length == 0)
+            {
+                ClearOthersFilterInternal();
+            }
+            else
+            {
+                _activeOthersNodes = remaining;
+                long sumBytes = remaining.Sum(n => n.Size);
+                _activeOthersBannerText = $"Showing Others only — {remaining.Length:N0} items ({SizeFormatter.FormatBytes(sumBytes)})";
+                OnPropertyChanged(nameof(ActiveOthersBannerText));
+            }
+        }
         RefreshAnalyzerRows();
         RefreshFileTypesView();
         TreemapLayoutVersion++;

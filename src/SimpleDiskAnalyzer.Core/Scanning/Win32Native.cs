@@ -217,4 +217,51 @@ public static class Win32Native
         int result = SHFileOperationW(ref op);
         return (result == 0 && !op.fAnyOperationsAborted, result);
     }
+
+    /// <summary>
+    /// Quotes a single argument according to Windows CommandLineToArgvW rules,
+    /// ensuring trailing backslashes (such as "C:\") do not escape the closing quote.
+    /// </summary>
+    public static string QuoteWindowsCommandLineArg(string arg)
+    {
+        if (string.IsNullOrEmpty(arg))
+        {
+            return "\"\"";
+        }
+
+        var sb = new System.Text.StringBuilder(arg.Length + 4);
+        sb.Append('"');
+        int backslashes = 0;
+
+        foreach (char c in arg)
+        {
+            if (c == '\\')
+            {
+                backslashes++;
+            }
+            else if (c == '"')
+            {
+                sb.Append('\\', backslashes * 2 + 1);
+                sb.Append('"');
+                backslashes = 0;
+            }
+            else
+            {
+                if (backslashes > 0)
+                {
+                    sb.Append('\\', backslashes);
+                    backslashes = 0;
+                }
+                sb.Append(c);
+            }
+        }
+
+        if (backslashes > 0)
+        {
+            sb.Append('\\', backslashes * 2);
+        }
+
+        sb.Append('"');
+        return sb.ToString();
+    }
 }
