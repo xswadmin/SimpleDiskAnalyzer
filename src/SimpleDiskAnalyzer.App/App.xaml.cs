@@ -43,6 +43,12 @@ public partial class App : Application
                 await vm.StartScanAsync(e.Args[i + 1]);
                 break;
             }
+            if (string.Equals(e.Args[i], "--diff-current", StringComparison.OrdinalIgnoreCase) &&
+                !string.IsNullOrWhiteSpace(e.Args[i + 1]))
+            {
+                await vm.LoadBaselineAndCompareWithCurrentAsync(e.Args[i + 1]);
+                break;
+            }
         }
     }
 
@@ -158,7 +164,7 @@ public partial class App : Application
                 return 1;
             }
 
-            // 6. Snapshot save/load + diff
+            // 6. Snapshot save/load + diff + Use Current live-scan cache behavior
             await SnapshotSerializer.SaveAsync(scan1, snapPath);
             ScanResult loadedSnap = await SnapshotSerializer.LoadAsync(snapPath);
 
@@ -166,10 +172,30 @@ public partial class App : Application
             NtfsMftParser.ProcessRecord(recExtra, 21, entries);
             ScanResult scan2 = NtfsMftParser.BuildTree(entries, @"D:\", string.Empty, 4096, 10_000_000, 4_590_400, TimeSpan.FromMilliseconds(45));
 
-            vm.SetDiffPairAndCompare(loadedSnap, scan2);
-            if (!vm.HasDiffResult || vm.FilteredDiffItems.Count == 0)
+            var diffVm = new MainViewModel();
+            // Scenario A: Loaded snapshot must NOT be cached as a live scan
+            diffVm.ApplyLoadedScan(loadedSnap);
+            if (diffVm.HasCachedLiveScanFor(loadedSnap.RootPath))
             {
-                Console.Error.WriteLine("SMOKE_TEST_FAIL: snapshot diff produced no items");
+                Console.Error.WriteLine("SMOKE_TEST_FAIL: loaded snapshot was erroneously cached as a live scan");
+                return 1;
+            }
+
+            // Scenario B: Completed live scan in Analyzer is cached and reused by Use Current
+            diffVm.ApplyLoadedScan(scan2);
+            if (!diffVm.HasCachedLiveScanFor(scan2.RootPath))
+            {
+                Console.Error.WriteLine("SMOKE_TEST_FAIL: live scan was not cached");
+                return 1;
+            }
+
+            await diffVm.LoadBaselineAndCompareWithCurrentAsync(snapPath);
+            if (!diffVm.HasDiffResult ||
+                diffVm.FilteredDiffItems.Count == 0 ||
+                !diffVm.TargetSnapshotLabel.StartsWith("Live:", StringComparison.Ordinal) ||
+                diffVm.IsDiffListEmpty)
+            {
+                Console.Error.WriteLine($"SMOKE_TEST_FAIL: UseCurrent diff check failed (HasDiff={diffVm.HasDiffResult}, Items={diffVm.FilteredDiffItems.Count}, Label={diffVm.TargetSnapshotLabel})");
                 return 1;
             }
 

@@ -46,9 +46,11 @@ public sealed class MainViewModel : ObservableObject
     private readonly NtfsMftScanner _scanner = new();
     private readonly DispatcherTimer _snackbarTimer;
     private readonly Stack<FileSystemNode> _backHistory = new();
+    private readonly Dictionary<string, ScanResult> _liveScanCache = new(StringComparer.OrdinalIgnoreCase);
 
     private CancellationTokenSource? _scanCts;
     private ScanResult? _currentScan;
+    private ScanResult? _lastLiveScan;
     private FileSystemNode? _liveRootNode;
     private FileSystemNode? _currentDirectory;
     private FileSystemNode? _selectedNode;
@@ -146,7 +148,9 @@ public sealed class MainViewModel : ObservableObject
 
         LoadBaselineSnapshotCommand = new RelayCommand(() => _ = LoadDiffSnapshotAsync(isBaseline: true));
         LoadTargetSnapshotCommand = new RelayCommand(() => _ = LoadDiffSnapshotAsync(isBaseline: false));
-        UseCurrentAsTargetCommand = new RelayCommand(UseCurrentScanAsDiffTarget, () => HasScan);
+        UseCurrentAsTargetCommand = new RelayCommand(
+            () => _ = UseCurrentScanAsDiffTargetAsync(),
+            () => !IsScanning && (_diffBaseline is not null || _lastLiveScan is not null));
         RunDiffCommand = new RelayCommand(RunSnapshotDiff, () => _diffBaseline is not null && _diffTarget is not null);
         OpenSnapshotDiffHomeCommand = new RelayCommand(() => ActiveSection = AppSection.SnapshotDiff);
 
@@ -426,6 +430,7 @@ public sealed class MainViewModel : ObservableObject
                 CancelScanCommand.RaiseCanExecuteChanged();
                 RescanCommand.RaiseCanExecuteChanged();
                 SaveSnapshotCommand.RaiseCanExecuteChanged();
+                UseCurrentAsTargetCommand.RaiseCanExecuteChanged();
                 OnPropertyChanged(nameof(ModeBadgeText));
             }
         }
@@ -499,11 +504,26 @@ public sealed class MainViewModel : ObservableObject
         ? "No baseline snapshot selected"
         : $"{Path.GetFileName(_diffBaseline.SnapshotSourcePath ?? _diffBaseline.RootPath)} ({SizeFormatter.FormatBytes(_diffBaseline.Root.Size)})";
 
-    public string TargetSnapshotLabel => _diffTarget is null
-        ? "No target snapshot selected"
-        : $"{(_diffTarget.SnapshotSourcePath is not null ? Path.GetFileName(_diffTarget.SnapshotSourcePath) : _diffTarget.RootPath)} ({SizeFormatter.FormatBytes(_diffTarget.Root.Size)})";
+    public string TargetSnapshotLabel
+    {
+        get
+        {
+            if (_diffTarget is null)
+            {
+                return "No target snapshot or live scan selected";
+            }
+
+            if (_diffTarget.IsSnapshot)
+            {
+                return $"{Path.GetFileName(_diffTarget.SnapshotSourcePath ?? _diffTarget.RootPath)} ({SizeFormatter.FormatBytes(_diffTarget.Root.Size)})";
+            }
+
+            return $"Live: {_diffTarget.RootPath} ({SizeFormatter.FormatBytes(_diffTarget.Root.Size)} · {_diffTarget.ScannedAtUtc.ToLocalTime():HH:mm:ss})";
+        }
+    }
 
     public bool HasDiffResult => _diffResult is not null;
+    public bool IsDiffListEmpty => HasDiffResult && FilteredDiffItems.Count == 0;
     public string DiffNetDeltaText => _diffResult is null ? "—" : SizeFormatter.FormatSignedBytes(_diffResult.NetDeltaBytes);
     public string DiffAddedSummary => _diffResult is null ? "—" : $"{SizeFormatter.FormatBytes(_diffResult.TotalAddedBytes)} ({_diffResult.AddedCount:N0})";
     public string DiffRemovedSummary => _diffResult is null ? "—" : $"{SizeFormatter.FormatBytes(_diffResult.TotalRemovedBytes)} ({_diffResult.RemovedCount:N0})";
@@ -603,24 +623,9 @@ public sealed class MainViewModel : ObservableObject
         }
 
         string fullPath = NtfsMftScanner.NormalizeRootPath(rootPath);
-        string? volumeRoot = Path.GetPathRoot(fullPath);
-        if (!string.IsNullOrEmpty(volumeRoot))
+        if (!ValidateNtfsVolume(fullPath))
         {
-            try
-            {
-                var di = new DriveInfo(volumeRoot);
-                if (di.IsReady && !string.Equals(di.DriveFormat, "NTFS", StringComparison.OrdinalIgnoreCase))
-                {
-                    string msg = $"Volume {volumeRoot} is {di.DriveFormat}. Direct MFT indexing requires an NTFS volume.";
-                    StatusMessage = msg;
-                    ShowSnackbar(msg);
-                    return;
-                }
-            }
-            catch
-            {
-                // Let scanner handle drive errors cleanly
-            }
+            return;
         }
 
         if (!IsAdministrator)
@@ -691,7 +696,7 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
-    public void PromptAndRestartAsAdmin(string? autoScanPath, bool askConfirmation)
+    public void PromptAndRestartAsAdmin(string? autoScanPath, bool askConfirmation, string? diffBaselineSnapshotPath = null)
     {
         if (askConfirmation)
         {
@@ -715,6 +720,16 @@ public sealed class MainViewModel : ObservableObject
             return;
         }
 
+        string args = string.Empty;
+        if (!string.IsNullOrWhiteSpace(diffBaselineSnapshotPath))
+        {
+            args = $"--diff-current {Win32Native.QuoteWindowsCommandLineArg(diffBaselineSnapshotPath)}";
+        }
+        else if (!string.IsNullOrWhiteSpace(autoScanPath))
+        {
+            args = $"--scan {Win32Native.QuoteWindowsCommandLineArg(autoScanPath)}";
+        }
+
         try
         {
             var psi = new ProcessStartInfo
@@ -722,7 +737,7 @@ public sealed class MainViewModel : ObservableObject
                 FileName = exePath,
                 UseShellExecute = true,
                 Verb = "runas",
-                Arguments = string.IsNullOrWhiteSpace(autoScanPath) ? string.Empty : $"--scan {Win32Native.QuoteWindowsCommandLineArg(autoScanPath)}"
+                Arguments = args
             };
             Process.Start(psi);
             Application.Current?.Shutdown();
@@ -734,6 +749,36 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
+    public bool HasCachedLiveScanFor(string path)
+        => _liveScanCache.ContainsKey(NtfsMftScanner.NormalizeRootPath(path));
+
+    private bool ValidateNtfsVolume(string normalizedPath)
+    {
+        string? volumeRoot = Path.GetPathRoot(normalizedPath);
+        if (string.IsNullOrEmpty(volumeRoot))
+        {
+            return true;
+        }
+
+        try
+        {
+            var di = new DriveInfo(volumeRoot);
+            if (di.IsReady && !string.Equals(di.DriveFormat, "NTFS", StringComparison.OrdinalIgnoreCase))
+            {
+                string msg = $"Volume {volumeRoot} is {di.DriveFormat}. Direct MFT indexing requires an NTFS volume.";
+                StatusMessage = msg;
+                ShowSnackbar(msg);
+                return false;
+            }
+        }
+        catch
+        {
+            // Let scanner surface drive errors cleanly
+        }
+
+        return true;
+    }
+
     public void ApplyLoadedScan(ScanResult result)
     {
         _currentScan = result;
@@ -741,6 +786,13 @@ public sealed class MainViewModel : ObservableObject
         _backHistory.Clear();
         ClearOthersFilterInternal();
         DriveFreeBytes = result.DriveFreeBytes;
+
+        if (!result.IsSnapshot)
+        {
+            string normalized = NtfsMftScanner.NormalizeRootPath(result.RootPath);
+            _liveScanCache[normalized] = result;
+            _lastLiveScan = result;
+        }
 
         OnPropertyChanged(nameof(HasScan));
         OnPropertyChanged(nameof(IsSnapshotMode));
@@ -1136,6 +1188,7 @@ public sealed class MainViewModel : ObservableObject
                 OnPropertyChanged(nameof(TargetSnapshotLabel));
             }
 
+            UseCurrentAsTargetCommand.RaiseCanExecuteChanged();
             RunDiffCommand.RaiseCanExecuteChanged();
             if (_diffBaseline is not null && _diffTarget is not null)
             {
@@ -1148,19 +1201,141 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
-    private void UseCurrentScanAsDiffTarget()
+    public async Task LoadBaselineAndCompareWithCurrentAsync(string baselineSnapshotPath)
     {
-        if (_currentScan is null)
+        ActiveSection = AppSection.SnapshotDiff;
+        try
+        {
+            ScanResult loaded = await SnapshotSerializer.LoadAsync(baselineSnapshotPath);
+            _diffBaseline = loaded;
+            OnPropertyChanged(nameof(BaselineSnapshotLabel));
+            UseCurrentAsTargetCommand.RaiseCanExecuteChanged();
+            RunDiffCommand.RaiseCanExecuteChanged();
+
+            await UseCurrentScanAsDiffTargetAsync();
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Failed to load baseline snapshot: {ex.Message}";
+            ShowSnackbar($"Snapshot error: {ex.Message}");
+        }
+    }
+
+    public async Task UseCurrentScanAsDiffTargetAsync()
+    {
+        if (IsScanning)
         {
             return;
         }
 
-        _diffTarget = _currentScan;
-        OnPropertyChanged(nameof(TargetSnapshotLabel));
-        RunDiffCommand.RaiseCanExecuteChanged();
-        if (_diffBaseline is not null)
+        string? targetPath = _diffBaseline is not null
+            ? NtfsMftScanner.NormalizeRootPath(_diffBaseline.RootPath)
+            : (_lastLiveScan is not null ? NtfsMftScanner.NormalizeRootPath(_lastLiveScan.RootPath) : null);
+
+        if (string.IsNullOrEmpty(targetPath))
         {
-            RunSnapshotDiff();
+            ShowSnackbar("Load a baseline snapshot or complete a live scan first.");
+            return;
+        }
+
+        // Reuse cached live scan from Analyzer if available and not already selected as the diff target
+        if (_liveScanCache.TryGetValue(targetPath, out ScanResult? cachedLive) &&
+            !ReferenceEquals(_diffTarget, cachedLive))
+        {
+            _diffTarget = cachedLive;
+            OnPropertyChanged(nameof(TargetSnapshotLabel));
+            RunDiffCommand.RaiseCanExecuteChanged();
+            ShowSnackbar($"Using cached live scan of {cachedLive.RootPath} ({cachedLive.ScannedAtUtc.ToLocalTime():HH:mm:ss})");
+            if (_diffBaseline is not null)
+            {
+                RunSnapshotDiff();
+            }
+            return;
+        }
+
+        if (!ValidateNtfsVolume(targetPath))
+        {
+            return;
+        }
+
+        if (!IsAdministrator)
+        {
+            PromptAndRestartAsAdmin(
+                targetPath,
+                askConfirmation: true,
+                diffBaselineSnapshotPath: _diffBaseline?.SnapshotSourcePath);
+            return;
+        }
+
+        _scanCts?.Cancel();
+        _scanCts?.Dispose();
+        _scanCts = new CancellationTokenSource();
+        CancellationToken ct = _scanCts.Token;
+
+        IsScanning = true;
+        IsScanIndeterminate = false;
+        ScanProgressPercent = 2;
+        StatusMessage = $"Scanning live disk {targetPath} for snapshot comparison...";
+        ScanStatsText = "Opening NTFS volume...";
+
+        var progress = new Progress<ScanProgress>(p =>
+        {
+            StatusMessage = p.Phase;
+            ScanProgressPercent = p.ProgressPercent;
+            ScanStatsText = $"{p.RecordsScanned:N0} / {p.TotalRecords:N0} MFT records · {p.FilesScanned:N0} files · {SizeFormatter.FormatBytes(p.TotalBytes)} · {p.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)}s";
+        });
+
+        try
+        {
+            ScanResult liveResult = await _scanner.ScanAsync(targetPath, progress: progress, ct: ct);
+
+            _liveScanCache[targetPath] = liveResult;
+            _lastLiveScan = liveResult;
+            if (_currentScan is null)
+            {
+                ApplyLoadedScan(liveResult);
+            }
+            else
+            {
+                UseCurrentAsTargetCommand.RaiseCanExecuteChanged();
+            }
+
+            _diffTarget = liveResult;
+            OnPropertyChanged(nameof(TargetSnapshotLabel));
+            RunDiffCommand.RaiseCanExecuteChanged();
+
+            string elapsedStr = liveResult.Duration.TotalSeconds.ToString("0.00", CultureInfo.InvariantCulture);
+            StatusMessage = $"Live MFT scan complete for Diff: {liveResult.RootPath}";
+            ScanStatsText = $"{liveResult.Root.FileCount:N0} files · {liveResult.Root.DirCount:N0} folders · {SizeFormatter.FormatBytes(liveResult.Root.Size)} in {elapsedStr}s";
+            ShowSnackbar($"Scanned {liveResult.RootPath} for comparison in {elapsedStr}s");
+
+            if (_diffBaseline is not null)
+            {
+                RunSnapshotDiff();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            StatusMessage = "Live comparison scan cancelled.";
+            ShowSnackbar("Scan cancelled");
+        }
+        catch (UnauthorizedAccessException)
+        {
+            PromptAndRestartAsAdmin(
+                targetPath,
+                askConfirmation: true,
+                diffBaselineSnapshotPath: _diffBaseline?.SnapshotSourcePath);
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Live comparison scan failed: {ex.Message}";
+            ShowSnackbar($"Scan error: {ex.Message}");
+        }
+        finally
+        {
+            IsScanning = false;
+            IsScanIndeterminate = false;
+            ScanProgressPercent = _diffTarget is not null ? 100 : 0;
         }
     }
 
@@ -1195,6 +1370,7 @@ public sealed class MainViewModel : ObservableObject
         FilteredDiffItems.Clear();
         if (_diffResult is null)
         {
+            OnPropertyChanged(nameof(IsDiffListEmpty));
             return;
         }
 
@@ -1228,6 +1404,8 @@ public sealed class MainViewModel : ObservableObject
                 break; // Keep DataGrid snappy on huge diffs
             }
         }
+
+        OnPropertyChanged(nameof(IsDiffListEmpty));
     }
 
     public void RevealInExplorer(FileSystemNode node)
