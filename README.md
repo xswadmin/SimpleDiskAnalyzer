@@ -1,3 +1,5 @@
+# ALL CODES ARE WRITTEN BY AI
+
 # SimpleDiskAnalyzer
 
 A fast, offline-first Windows desktop disk usage analyzer built with C# (.NET 10 WPF) and Material Design 3 styling. Zero AI features and zero external package dependencies.
@@ -22,3 +24,8 @@ dotnet run --project tests/SimpleDiskAnalyzer.Tests/SimpleDiskAnalyzer.Tests.csp
 # Launch the desktop application
 dotnet run --project src/SimpleDiskAnalyzer.App/SimpleDiskAnalyzer.App.csproj -c Release
 ```
+## Contribution & License
+
+Gemini 4 Neon.No human included.
+
+The project is under MIT License.
