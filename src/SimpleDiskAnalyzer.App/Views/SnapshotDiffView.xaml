@@ -1,0 +1,245 @@
+<UserControl x:Class="SimpleDiskAnalyzer.App.Views.SnapshotDiffView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="Transparent">
+
+    <Grid Margin="16,12,16,12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Picker Cards -->
+        <Grid Grid.Row="0" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Style="{DynamicResource M3Card}" Padding="14,12">
+                <DockPanel>
+                    <Button Style="{DynamicResource M3TonalButton}"
+                            DockPanel.Dock="Right"
+                            Content="Load Baseline..."
+                            Command="{Binding LoadBaselineSnapshotCommand}"
+                            VerticalAlignment="Center" />
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                        <TextBlock Text="Baseline Snapshot (Before)" FontSize="11.5" Foreground="{DynamicResource M3OnSurfaceVariant}" />
+                        <TextBlock Text="{Binding BaselineSnapshotLabel}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <Border Grid.Column="2" Style="{DynamicResource M3Card}" Padding="14,12">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Style="{DynamicResource M3OutlinedButton}"
+                                Content="Use Current"
+                                Command="{Binding UseCurrentAsTargetCommand}"
+                                ToolTip="Compare against the current live disk (uses cached live scan from Analyzer if available, or scans the baseline disk via MFT)"
+                                Margin="0,0,6,0" />
+                        <Button Style="{DynamicResource M3TonalButton}"
+                                Content="Load Target..."
+                                Command="{Binding LoadTargetSnapshotCommand}" />
+                    </StackPanel>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                        <TextBlock Text="Target Snapshot / Scan (After)" FontSize="11.5" Foreground="{DynamicResource M3OnSurfaceVariant}" />
+                        <TextBlock Text="{Binding TargetSnapshotLabel}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <Button Grid.Column="4"
+                    Style="{DynamicResource M3FilledButton}"
+                    Content="Compare"
+                    Command="{Binding RunDiffCommand}"
+                    VerticalAlignment="Stretch"
+                    Padding="24,10" />
+        </Grid>
+
+        <!-- KPI Summary Cards -->
+        <Grid Grid.Row="1" Margin="0,0,0,12" Visibility="{Binding HasDiffResult, Converter={StaticResource BoolToVis}}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Style="{DynamicResource M3Card}" Padding="14,10">
+                <StackPanel>
+                    <TextBlock Text="Net Space Change" FontSize="11.5" Foreground="{DynamicResource M3OnSurfaceVariant}" />
+                    <TextBlock Text="{Binding DiffNetDeltaText}" FontSize="20" FontWeight="Bold" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Column="2" Style="{DynamicResource M3Card}" Padding="14,10">
+                <StackPanel>
+                    <TextBlock Text="Added Items" FontSize="11.5" Foreground="{DynamicResource M3OnSurfaceVariant}" />
+                    <TextBlock Text="{Binding DiffAddedSummary}" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource M3Error}" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Column="4" Style="{DynamicResource M3Card}" Padding="14,10">
+                <StackPanel>
+                    <TextBlock Text="Removed Items" FontSize="11.5" Foreground="{DynamicResource M3OnSurfaceVariant}" />
+                    <TextBlock Text="{Binding DiffRemovedSummary}" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource M3Success}" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Column="6" Style="{DynamicResource M3Card}" Padding="14,10">
+                <StackPanel>
+                    <TextBlock Text="Existing Files Grew / Shrank" FontSize="11.5" Foreground="{DynamicResource M3OnSurfaceVariant}" />
+                    <TextBlock Text="{Binding DiffChangedSummary}" FontSize="16" FontWeight="Bold" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Filter Toolbar -->
+        <Border Grid.Row="2" Style="{DynamicResource M3Card}" Padding="12,8" Margin="0,0,0,10"
+                Visibility="{Binding HasDiffResult, Converter={StaticResource BoolToVis}}">
+            <DockPanel>
+                <TextBox DockPanel.Dock="Right"
+                         Style="{DynamicResource M3SearchTextBox}"
+                         Width="240"
+                         Text="{Binding DiffSearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                         Tag="Filter changed path..." />
+
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Background="{DynamicResource M3SurfaceContainerHighest}" CornerRadius="16" Padding="3" Margin="0,0,10,0">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton Style="{DynamicResource M3SegmentedRadio}" Content="All" IsChecked="{Binding IsDiffAll}" />
+                            <RadioButton Style="{DynamicResource M3SegmentedRadio}" Content="Grew" IsChecked="{Binding IsDiffGrew}" />
+                            <RadioButton Style="{DynamicResource M3SegmentedRadio}" Content="Added" IsChecked="{Binding IsDiffAdded}" />
+                            <RadioButton Style="{DynamicResource M3SegmentedRadio}" Content="Shrank" IsChecked="{Binding IsDiffShrank}" />
+                            <RadioButton Style="{DynamicResource M3SegmentedRadio}" Content="Removed" IsChecked="{Binding IsDiffRemoved}" />
+                        </StackPanel>
+                    </Border>
+
+                    <ToggleButton Style="{DynamicResource M3FilterChip}" Content="Folders Only" IsChecked="{Binding DiffFoldersOnly}" Margin="0,0,6,0" />
+                    <ToggleButton Style="{DynamicResource M3FilterChip}" Content="Files Only" IsChecked="{Binding DiffFilesOnly}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Empty hint before comparison -->
+        <Border Grid.Row="3"
+                Style="{DynamicResource M3Card}"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Padding="34,24"
+                Visibility="{Binding HasDiffResult, Converter={StaticResource InvBoolToVis}}">
+            <StackPanel MaxWidth="440">
+                <TextBlock Text="Compare Disk Snapshots" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                <TextBlock Text="Load a baseline .sdasnap snapshot (Before) and either a second .sdasnap file or your current active scan (After) to see what grew, shrank, was added, or was removed."
+                           FontSize="13"
+                           Foreground="{DynamicResource M3OnSurfaceVariant}"
+                           TextWrapping="Wrap"
+                           TextAlignment="Center"
+                           Margin="0,8,0,0" />
+            </StackPanel>
+        </Border>
+
+        <!-- Diff Table -->
+        <Border Grid.Row="3" Style="{DynamicResource M3Card}" Padding="0" ClipToBounds="True"
+                Visibility="{Binding HasDiffResult, Converter={StaticResource BoolToVis}}">
+            <Grid>
+                <DataGrid Style="{DynamicResource M3DataGrid}"
+                          BorderThickness="0"
+                          ItemsSource="{Binding FilteredDiffItems}">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Status" Binding="{Binding KindLabel}" Width="86">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="FontWeight" Value="Bold" />
+                                <Setter Property="FontSize" Value="11.5" />
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                    <DataGridTemplateColumn Header="Item &amp; Relative Path" Width="2.5*">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <DockPanel>
+                                    <Path Width="14" Height="14" Stretch="Uniform" DockPanel.Dock="Left" Margin="0,0,8,0" VerticalAlignment="Center">
+                                        <Path.Style>
+                                            <Style TargetType="Path">
+                                                <Setter Property="Data" Value="{StaticResource IconFile}" />
+                                                <Setter Property="Fill" Value="{DynamicResource M3OnSurfaceVariant}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsDirectory}" Value="True">
+                                                        <Setter Property="Data" Value="{StaticResource IconFolder}" />
+                                                        <Setter Property="Fill" Value="{DynamicResource M3Primary}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Path.Style>
+                                    </Path>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding RelativePath}" FontSize="10.5" Foreground="{DynamicResource M3OnSurfaceVariant}" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Before" Binding="{Binding BaselineFormatted}" Width="96">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="HorizontalAlignment" Value="Right" />
+                                <Setter Property="Foreground" Value="{DynamicResource M3OnSurfaceVariant}" />
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                    <DataGridTextColumn Header="After" Binding="{Binding TargetFormatted}" Width="96">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="HorizontalAlignment" Value="Right" />
+                                <Setter Property="Foreground" Value="{DynamicResource M3OnSurfaceVariant}" />
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                    <DataGridTextColumn Header="Delta" Binding="{Binding DeltaFormatted}" Width="106">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="HorizontalAlignment" Value="Right" />
+                                <Setter Property="FontWeight" Value="Bold" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsPositiveDelta}" Value="True">
+                                        <Setter Property="Foreground" Value="{DynamicResource M3Error}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsNegativeDelta}" Value="True">
+                                        <Setter Property="Foreground" Value="{DynamicResource M3Success}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                    <DataGridTextColumn Header="Items" Binding="{Binding ItemsFormatted}" Width="72">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="HorizontalAlignment" Value="Right" />
+                                <Setter Property="Foreground" Value="{DynamicResource M3OnSurfaceVariant}" />
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+                <TextBlock Text="No differences found (or no items match the current filter)."
+                           FontSize="13"
+                           Foreground="{DynamicResource M3OnSurfaceVariant}"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           IsHitTestVisible="False"
+                           Visibility="{Binding IsDiffListEmpty, Converter={StaticResource BoolToVis}}" />
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>
