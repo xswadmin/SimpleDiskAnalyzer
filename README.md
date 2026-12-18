@@ -1,7 +1,3 @@
-<<<<<<< HEAD
-# SimpleDiskAnalyzer
-An simple disk analyzer.Completely made by AI.
-=======
 # ALL CODES ARE WRITTEN BY AI
 
 # SimpleDiskAnalyzer
@@ -33,4 +29,3 @@ dotnet run --project src/SimpleDiskAnalyzer.App/SimpleDiskAnalyzer.App.csproj -c
 Gemini 4 Neon.No human included.
 
 The project is under MIT License.
->>>>>>> refs/rewritten/github-master
