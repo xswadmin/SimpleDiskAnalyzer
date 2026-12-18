@@ -66,6 +66,7 @@ public sealed class NodeRowViewModel
     public int ItemCount { get; }
     public string ItemsFormatted { get; }
     public string ModifiedFormatted { get; }
+    public DateTime ModifiedUtc => Node.LastWriteUtc;
     public string ExtensionText { get; }
     public string DisplaySubPath { get; }
     public string FullPath { get; }
@@ -92,6 +93,8 @@ public sealed class ExtensionStatViewModel
     public required FileTypeStat Stat { get; init; }
     public string Extension => Stat.Extension;
     public string CategoryName => FileCategoryClassifier.GetDisplayName(Stat.Category);
+    public long TotalSizeBytes => Stat.TotalSize;
+    public int FileCount => Stat.FileCount;
     public string SizeFormatted => SizeFormatter.FormatBytes(Stat.TotalSize);
     public string AllocatedFormatted => SizeFormatter.FormatBytes(Stat.AllocatedSize);
     public string FileCountFormatted => $"{Stat.FileCount:N0}";
@@ -107,6 +110,10 @@ public sealed class DiffItemViewModel
     public bool IsDirectory => Item.IsDirectory;
     public DiffKind Kind => Item.Kind;
     public string KindLabel => Item.Kind.ToString().ToUpperInvariant();
+    public long BaselineBytes => Item.BaselineSize;
+    public long TargetBytes => Item.TargetSize;
+    public long DeltaBytes => Item.DeltaSize;
+    public int ItemCount => Item.ItemCount;
     public string BaselineFormatted => Item.Kind == DiffKind.Added ? "—" : SizeFormatter.FormatBytes(Item.BaselineSize);
     public string TargetFormatted => Item.Kind == DiffKind.Removed ? "—" : SizeFormatter.FormatBytes(Item.TargetSize);
     public string DeltaFormatted => SizeFormatter.FormatSignedBytes(Item.DeltaSize);

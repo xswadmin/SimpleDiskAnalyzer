@@ -355,7 +355,7 @@
                         </DataGridTextColumn>
 
                         <DataGridTextColumn Header="Type" Binding="{Binding ExtensionText}" Width="72" />
-                        <DataGridTextColumn Header="Modified" Binding="{Binding ModifiedFormatted}" Width="118" />
+                        <DataGridTextColumn Header="Modified" Binding="{Binding ModifiedFormatted}" SortMemberPath="ModifiedUtc" Width="118" />
                     </DataGrid.Columns>
                 </DataGrid>
                 </DockPanel>

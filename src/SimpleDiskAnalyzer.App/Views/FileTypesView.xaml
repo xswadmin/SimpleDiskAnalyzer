@@ -99,7 +99,7 @@
                                 </DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
                             <DataGridTextColumn Header="Category" Binding="{Binding CategoryName}" Width="*" />
-                            <DataGridTextColumn Header="Total Size" Binding="{Binding SizeFormatted}" Width="92">
+                            <DataGridTextColumn Header="Total Size" Binding="{Binding SizeFormatted}" SortMemberPath="TotalSizeBytes" Width="92">
                                 <DataGridTextColumn.ElementStyle>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="HorizontalAlignment" Value="Right" />
@@ -107,7 +107,7 @@
                                     </Style>
                                 </DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
-                            <DataGridTemplateColumn Header="Share" Width="105">
+                            <DataGridTemplateColumn Header="Share" SortMemberPath="PercentValue" Width="105">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <Grid VerticalAlignment="Center">
@@ -130,7 +130,7 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="Files" Binding="{Binding FileCountFormatted}" Width="74">
+                            <DataGridTextColumn Header="Files" Binding="{Binding FileCountFormatted}" SortMemberPath="FileCount" Width="74">
                                 <DataGridTextColumn.ElementStyle>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="HorizontalAlignment" Value="Right" />
@@ -168,7 +168,7 @@
                               ItemsSource="{Binding SelectedExtensionFiles}"
                               MouseDoubleClick="ExtFilesGrid_MouseDoubleClick">
                         <DataGrid.Columns>
-                            <DataGridTemplateColumn Header="File &amp; Relative Path" Width="2*">
+                            <DataGridTemplateColumn Header="File &amp; Relative Path" SortMemberPath="Name" Width="2*">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel VerticalAlignment="Center">
@@ -178,7 +178,7 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="Size" Binding="{Binding SizeFormatted}" Width="92">
+                            <DataGridTextColumn Header="Size" Binding="{Binding SizeFormatted}" SortMemberPath="SizeBytes" Width="92">
                                 <DataGridTextColumn.ElementStyle>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="HorizontalAlignment" Value="Right" />
@@ -186,7 +186,7 @@
                                     </Style>
                                 </DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="Modified" Binding="{Binding ModifiedFormatted}" Width="118" />
+                            <DataGridTextColumn Header="Modified" Binding="{Binding ModifiedFormatted}" SortMemberPath="ModifiedUtc" Width="118" />
                         </DataGrid.Columns>
                     </DataGrid>
                 </DockPanel>

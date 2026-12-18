@@ -164,7 +164,7 @@
                             </Style>
                         </DataGridTextColumn.ElementStyle>
                     </DataGridTextColumn>
-                    <DataGridTemplateColumn Header="Item &amp; Relative Path" Width="2.5*">
+                    <DataGridTemplateColumn Header="Item &amp; Relative Path" SortMemberPath="RelativePath" Width="2.5*">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <DockPanel>
@@ -190,7 +190,7 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="Before" Binding="{Binding BaselineFormatted}" Width="96">
+                    <DataGridTextColumn Header="Before" Binding="{Binding BaselineFormatted}" SortMemberPath="BaselineBytes" Width="96">
                         <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock">
                                 <Setter Property="HorizontalAlignment" Value="Right" />
@@ -198,7 +198,7 @@
                             </Style>
                         </DataGridTextColumn.ElementStyle>
                     </DataGridTextColumn>
-                    <DataGridTextColumn Header="After" Binding="{Binding TargetFormatted}" Width="96">
+                    <DataGridTextColumn Header="After" Binding="{Binding TargetFormatted}" SortMemberPath="TargetBytes" Width="96">
                         <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock">
                                 <Setter Property="HorizontalAlignment" Value="Right" />
@@ -206,7 +206,7 @@
                             </Style>
                         </DataGridTextColumn.ElementStyle>
                     </DataGridTextColumn>
-                    <DataGridTextColumn Header="Delta" Binding="{Binding DeltaFormatted}" Width="106">
+                    <DataGridTextColumn Header="Delta" Binding="{Binding DeltaFormatted}" SortMemberPath="DeltaBytes" Width="106">
                         <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock">
                                 <Setter Property="HorizontalAlignment" Value="Right" />
@@ -222,7 +222,7 @@
                             </Style>
                         </DataGridTextColumn.ElementStyle>
                     </DataGridTextColumn>
-                    <DataGridTextColumn Header="Items" Binding="{Binding ItemsFormatted}" Width="72">
+                    <DataGridTextColumn Header="Items" Binding="{Binding ItemsFormatted}" SortMemberPath="ItemCount" Width="72">
                         <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock">
                                 <Setter Property="HorizontalAlignment" Value="Right" />
